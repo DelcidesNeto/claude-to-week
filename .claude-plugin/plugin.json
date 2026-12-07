@@ -1,0 +1,14 @@
+{
+  "name": "limite-diario",
+  "version": "0.2.0",
+  "description": "Divide o limite semanal do Claude em 7 dias e barra mensagens quando o teto do dia e atingido.",
+  "userConfig": {
+    "resetDay": {
+      "type": "string",
+      "title": "Reset day",
+      "description": "Dia da semana em que a semana de uso recomeca (mantem o horario do reset real).",
+      "default": "Monday",
+      "options": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+    }
+  }
+}
