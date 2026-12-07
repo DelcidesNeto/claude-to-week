@@ -1,5 +1,5 @@
 {
-  "name": "limite-diario",
+  "name": "daily-limit",
   "owner": { "name": "JaderASMF" },
-  "plugins": [{ "name": "limite-diario", "source": "./" }]
+  "plugins": [{ "name": "daily-limit", "source": "./" }]
 }

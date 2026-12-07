@@ -1,5 +1,5 @@
 {
-  "name": "limite-diario",
+  "name": "daily-limit",
   "version": "0.2.0",
   "description": "Divide o limite semanal do Claude em 7 dias e barra mensagens quando o teto do dia e atingido.",
   "userConfig": {
