@@ -59,21 +59,35 @@ const currentWeek = async ($: EngineInterface, now: number, resetDay: string) =>
   return week ? onResetDay(week, resetDay, now) : null
 }
 
-/** The live window, else the last one this PC saw while it has not reset. */
+/** Runs `work`, answering `fallback` when it fails, so one bad call never silences a hook. */
+const attempt = async <T>(work: () => Promise<T>, fallback: T): Promise<T> => {
+  try {
+    return await work()
+  } catch {
+    return fallback
+  }
+}
+
+/**
+ * The live window, else the last one this PC saw while it has not reset.
+ * Reading the usage or the store can fail (several sessions open, the usage
+ * not reachable for a moment): each step then falls back instead of throwing.
+ */
 const realWeek = async ($: EngineInterface, now: number) => {
-  const { rateLimits } = await $.session.usage()
-  const live = toWeek(rateLimits)
+  const live = await attempt(async () => toWeek((await $.session.usage()).rateLimits), null)
 
   if (live) {
-    await $.store.set(WEEK_KEY, live)
+    await attempt(() => $.store.set(WEEK_KEY, live), undefined)
 
     return live
   }
 
-  const saved = (await $.store.get(WEEK_KEY)) as Week | undefined
+  const saved = await attempt(async () => (await $.store.get(WEEK_KEY)) as Week | undefined, undefined)
 
   return saved && Date.parse(saved.resetsAt) > now ? saved : null
 }
+
+const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 const percent = (value: number) => `${value.toLocaleString('pt-BR')}%`
 
@@ -110,7 +124,7 @@ export const register: Register = (on, options) => {
     const week = toWeek(e.rateLimits)
 
     if (week) {
-      await $.store.set(WEEK_KEY, week)
+      await attempt(() => $.store.set(WEEK_KEY, week), undefined)
     }
 
     return next(e)
@@ -143,28 +157,38 @@ export const register: Register = (on, options) => {
     }
   })
 
+  // A registered command has no answer of its own: a hook that throws would
+  // leave it silent, so each one answers with the error instead.
   on('command.run', { command: 'limite' }, async $ => {
-    const now = await $.clock.now()
-    const week = await currentWeek($, now, resetDay)
+    try {
+      const now = await $.clock.now()
+      const week = await currentWeek($, now, resetDay)
 
-    return {
-      text: week
-        ? describe(week, now)
-        : 'Ainda sem dados de uso. Eles chegam depois da primeira resposta da sessao.',
+      return {
+        text: week
+          ? describe(week, now)
+          : 'Ainda sem dados de uso. Eles chegam depois da primeira resposta da sessao.',
+      }
+    } catch (error) {
+      return { text: `Nao foi possivel ler o uso agora: ${errorText(error)}` }
     }
   })
 
   on('command.run', { command: 'liberar-hoje' }, async $ => {
-    const now = await $.clock.now()
-    const week = await currentWeek($, now, resetDay)
+    try {
+      const now = await $.clock.now()
+      const week = await currentWeek($, now, resetDay)
 
-    if (!week) {
-      return { text: 'Ainda sem dados de uso, entao nada foi bloqueado.' }
+      if (!week) {
+        return { text: 'Ainda sem dados de uso, entao nada foi bloqueado.' }
+      }
+
+      const { nextDayAt } = budget(week, now)
+      await $.store.set(BYPASS_KEY, nextDayAt)
+
+      return { text: `Bloqueio desligado ate ${time(nextDayAt)}.` }
+    } catch (error) {
+      return { text: `Nao foi possivel liberar o dia: ${errorText(error)}` }
     }
-
-    const { nextDayAt } = budget(week, now)
-    await $.store.set(BYPASS_KEY, nextDayAt)
-
-    return { text: `Bloqueio desligado ate ${time(nextDayAt)}.` }
   })
 }

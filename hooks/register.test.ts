@@ -55,3 +55,46 @@ test('an unknown day leaves the real reset alone', () => {
 test('the setting defaults to Monday', () => {
   expect(DEFAULT_RESET_DAY).toBe('Monday')
 })
+
+const NOW = Date.parse('2026-11-08T12:00:00.000Z')
+
+const engine = (on: Parameters<Parameters<typeof test>[1]>[1], usage: () => unknown, saved: () => unknown = () => undefined) => {
+  on('command.register', (_, e) => ({ value: { command: e.name } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('clock.now', () => ({ value: NOW }))
+  on('session.usage', () => ({ value: usage() }))
+  on('store.get', () => ({ value: saved() }))
+  on('store.set', () => ({ value: undefined }))
+}
+
+test('/limite answers with the saved week when reading the usage fails', async ($, on) => {
+  engine(
+    on,
+    () => {
+      throw new Error('usage unavailable')
+    },
+    () => week,
+  )
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+
+  const { text } = await $.command.run({ command: 'limite' })
+
+  expect(text).toContain('da semana usados')
+})
+
+test('/limite still answers when the usage and the store both fail', async ($, on) => {
+  engine(
+    on,
+    () => {
+      throw new Error('usage unavailable')
+    },
+    () => {
+      throw new Error('store busy')
+    },
+  )
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+
+  const { text } = await $.command.run({ command: 'limite' })
+
+  expect(text).toContain('Ainda sem dados de uso')
+})
